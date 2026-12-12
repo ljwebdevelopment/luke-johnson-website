@@ -38,6 +38,16 @@
     /* The site-wide .field input rule strips the native look (appearance: none),
        which hid the tick. Give checkboxes their real look back. */
     .field .checks input[type="checkbox"] { -webkit-appearance: checkbox; appearance: auto; width: 18px; height: 18px; min-height: 0; flex: none; margin: 3px 0 0; padding: 0; border: 0; accent-color: var(--red); cursor: pointer; }
+    .checks label small { display: block; font-size: 0.85rem; font-weight: 400; color: var(--ink-3); }
+    .checks .empty { grid-column: 1 / -1; color: var(--ink-3); font-style: italic; }
+    .field input[type="search"] { margin-bottom: 8px; }
+    .checks-actions { margin-top: 8px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .chips:empty { display: none; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 1px solid var(--ink); background: var(--paper-2); font-size: 0.95rem; }
+    .chip button { border: 0; background: none; padding: 0 4px; font-size: 1.1rem; line-height: 1; cursor: pointer; color: var(--ink-2); }
+    .chip button:hover { color: var(--red); }
+    .main-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; background: var(--red); color: #fff; font-family: var(--display); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; }
     .cover-preview { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
     .cover-preview img { width: 120px; height: 80px; object-fit: cover; border: 1px solid var(--ink); }
     .field input[type="file"] { padding: 10px; background: #fff; }
@@ -145,9 +155,19 @@
             <textarea id="piece-description" name="description" rows="3"></textarea>
           </div>
           <div class="field">
-            <label>Where it ran</label>
+            <label for="piece-main-outlet">Main outlet</label>
+            <select id="piece-main-outlet" name="main_outlet" data-main-outlet></select>
+            <p class="hint">The paper the column is credited to on the site. Missing a paper? Add it under Outlets first.</p>
+          </div>
+          <div class="field">
+            <label for="piece-outlet-search">Also ran in (optional)</label>
+            <div class="chips" data-also-chips></div>
+            <input id="piece-outlet-search" type="search" placeholder="Type to find a paper…" autocomplete="off" data-outlet-search>
             <div class="checks" data-outlet-checks></div>
-            <p class="hint">The first outlet you tick is shown as the main one. Missing a paper? Add it under Outlets first.</p>
+            <div class="btn-row checks-actions">
+              <button class="btn btn-ghost btn-small" type="button" data-check-all>Tick all shown</button>
+              <button class="btn btn-ghost btn-small" type="button" data-check-none>Clear</button>
+            </div>
           </div>
           <div class="field">
             <label for="piece-link">Link to the article (optional)</label>

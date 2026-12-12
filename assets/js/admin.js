@@ -168,7 +168,8 @@
         <li class="row">
           <div>
             <h3>${esc(p.title)}</h3>
-            <p class="meta">${esc([p.type, p.date_label || window.siteRender.formatDate(p.published_on) || "No date", (p.outlets || [])[0]].filter(Boolean).join(" · "))}</p>
+            <p class="meta">${esc([p.type, p.date_label || window.siteRender.formatDate(p.published_on) || "No date"].join(" · "))}</p>
+            <p class="meta">${(p.outlets || []).length ? `<span class="main-tag">Main</span>${esc(p.outlets[0])}${p.outlets.length > 1 ? esc(` + ${p.outlets.length - 1} more`) : ""}` : "No outlet picked"}</p>
           </div>
           <div class="row-actions">
             <button class="btn btn-ghost btn-small" type="button" data-edit-piece="${p.id}">Edit</button>
@@ -186,6 +187,8 @@
     }
     const uses = (name) => pieces.filter((p) => (p.outlets || []).includes(name)).length;
     list.innerHTML = outlets
+      .slice()
+      .sort((a, b) => byName(a.name, b.name))
       .map((o) => `
         <li class="row">
           <div>
@@ -212,21 +215,95 @@
   // ---------- Column editor ----------
 
   const pieceForm = qs("[data-piece-form]");
-  let checkedOrder = [];
+  const mainSelect = qs("[data-main-outlet]");
+  const searchBox = qs("[data-outlet-search]");
+  // Outlets the column also ran in, besides the main one, in the order picked.
+  let alsoRan = [];
+  let outletNames = [];
 
-  function renderOutletChecks(selected) {
-    checkedOrder = selected.slice();
+  const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" });
+  const outletInfo = (name) => {
+    const o = outlets.find((x) => x.name === name);
+    return o ? o.location || "" : "No longer in the outlet list";
+  };
+
+  function renderOutletPicker(selected) {
+    const main = selected[0] || "";
+    alsoRan = selected.slice(1);
     // Outlets the piece names that no longer exist still show, so nothing is lost on save.
-    const names = outlets.map((o) => o.name).concat(selected.filter((n) => !outlets.some((o) => o.name === n)));
-    qs("[data-outlet-checks]").innerHTML = names
-      .map((name) => `<label><input type="checkbox" value="${esc(name)}"${selected.includes(name) ? " checked" : ""}> ${esc(name)}</label>`)
+    outletNames = outlets.map((o) => o.name).concat(selected.filter((n) => !outlets.some((o) => o.name === n)));
+    outletNames = Array.from(new Set(outletNames)).sort(byName);
+    mainSelect.innerHTML =
+      `<option value="">Choose the main outlet…</option>` +
+      outletNames.map((name) => `<option value="${esc(name)}">${esc(name)}${outletInfo(name) ? ` (${esc(outletInfo(name))})` : ""}</option>`).join("");
+    mainSelect.value = main;
+    previousMain = main;
+    searchBox.value = "";
+    renderAlsoRan();
+  }
+
+  function renderAlsoRan() {
+    const main = mainSelect.value;
+    alsoRan = alsoRan.filter((n) => n !== main);
+    const term = searchBox.value.trim().toLowerCase();
+    const shown = outletNames.filter((n) => n !== main && (!term || `${n} ${outletInfo(n)}`.toLowerCase().includes(term)));
+    qs("[data-outlet-checks]").innerHTML = shown.length
+      ? shown
+          .map((name) => `<label><input type="checkbox" value="${esc(name)}"${alsoRan.includes(name) ? " checked" : ""}> <span>${esc(name)}<small>${esc(outletInfo(name))}</small></span></label>`)
+          .join("")
+      : `<p class="empty">No outlets match "${esc(searchBox.value.trim())}".</p>`;
+    qs("[data-also-chips]").innerHTML = alsoRan
+      .map((name) => `<span class="chip">${esc(name)}<button type="button" data-unpick="${esc(name)}" aria-label="Remove ${esc(name)}">×</button></span>`)
       .join("");
   }
 
+  // Promoting a paper from "Also ran in" swaps the old main into its place.
+  let previousMain = "";
+  mainSelect.addEventListener("focus", () => (previousMain = mainSelect.value));
+  mainSelect.addEventListener("change", () => {
+    const main = mainSelect.value;
+    const spot = alsoRan.indexOf(main);
+    if (spot !== -1 && previousMain) alsoRan[spot] = previousMain;
+    previousMain = main;
+    renderAlsoRan();
+  });
+  searchBox.addEventListener("input", renderAlsoRan);
+  // Enter in the search box ticks the only match instead of submitting the form.
+  searchBox.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const boxes = qsa("[data-outlet-checks] input");
+    if (boxes.length === 1 && !boxes[0].checked) {
+      alsoRan.push(boxes[0].value);
+      searchBox.value = "";
+      renderAlsoRan();
+    }
+  });
+
   qs("[data-outlet-checks]").addEventListener("change", (event) => {
     const box = event.target;
-    checkedOrder = checkedOrder.filter((n) => n !== box.value);
-    if (box.checked) checkedOrder.push(box.value);
+    alsoRan = alsoRan.filter((n) => n !== box.value);
+    if (box.checked) alsoRan.push(box.value);
+    renderAlsoRan();
+  });
+
+  qs("[data-also-chips]").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-unpick]");
+    if (!button) return;
+    alsoRan = alsoRan.filter((n) => n !== button.dataset.unpick);
+    renderAlsoRan();
+  });
+
+  qs("[data-check-all]").addEventListener("click", () => {
+    qsa("[data-outlet-checks] input").forEach((box) => {
+      if (!alsoRan.includes(box.value)) alsoRan.push(box.value);
+    });
+    renderAlsoRan();
+  });
+
+  qs("[data-check-none]").addEventListener("click", () => {
+    alsoRan = [];
+    renderAlsoRan();
   });
 
   function showCover(url) {
@@ -249,7 +326,7 @@
       pieceForm.link.value = ((piece.links || [])[0] || {}).url || "";
       pieceForm.badges.value = (piece.badges || []).join(", ");
     }
-    renderOutletChecks(piece ? piece.outlets || [] : []);
+    renderOutletPicker(piece ? piece.outlets || [] : []);
     showCover(piece && piece.image_url ? piece.image_url : "");
     pieceForm.hidden = false;
     pieceForm.title.focus();
@@ -303,7 +380,12 @@
   pieceForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = qs("button[type=submit]", pieceForm);
-    const selected = checkedOrder.filter((name) => qsa("[data-outlet-checks] input:checked").some((b) => b.value === name));
+    const main = mainSelect.value;
+    if (!main && alsoRan.length) {
+      mainSelect.focus();
+      return showNotice("Pick a main outlet. It's the paper the column is credited to on the site.");
+    }
+    const selected = main ? [main].concat(alsoRan.filter((n) => n !== main)) : [];
     const link = pieceForm.link.value.trim();
     const row = {
       title: pieceForm.title.value.trim(),
@@ -315,6 +397,9 @@
       links: link ? [{ label: selected[0] || "Article", url: link }] : [],
       badges: pieceForm.badges.value.split(",").map((b) => b.trim()).filter(Boolean)
     };
+    if (!selected.length) {
+      if (!confirm("No outlet is picked, so the column won't say where it ran. Save anyway?")) return;
+    }
     if (!row.published_on && !row.date_label) {
       if (!confirm("No date is set, so this will be listed after every dated column. Save anyway?")) return;
     }
